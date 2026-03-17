@@ -34,6 +34,14 @@ interface Summary {
   bestTrade: number;
   worstTrade: number;
   openPositions: number;
+  profitFactor: string;
+  maxDrawdown: string;
+  maxConsecWins: number;
+  maxConsecLosses: number;
+  avgRR: string;
+  expectancy: string;
+  grossProfit: number;
+  grossLoss: number;
 }
 
 interface BalancePoint {
@@ -64,14 +72,20 @@ function StatCard({
   value,
   sub,
   color,
+  highlight,
 }: {
   label: string;
   value: string;
   sub?: string;
   color?: string;
+  highlight?: boolean;
 }) {
   return (
-    <div className="bg-neutral-800 rounded-xl p-4 flex flex-col gap-1 min-w-0">
+    <div
+      className={`rounded-xl p-4 flex flex-col gap-1 min-w-0 ${
+        highlight ? "bg-emerald-950 border border-emerald-800" : "bg-neutral-800"
+      }`}
+    >
       <span className="text-neutral-400 text-xs uppercase tracking-widest font-mono">
         {label}
       </span>
@@ -129,6 +143,28 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+// ---- Metric Row ----
+function MetricRow({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: string;
+  color?: string;
+}) {
+  return (
+    <div className="flex items-center justify-between py-2 border-b border-neutral-700/40 last:border-0">
+      <span className="text-neutral-400 text-xs font-mono uppercase tracking-wide">
+        {label}
+      </span>
+      <span className={`text-sm font-mono font-semibold ${color ?? "text-white"}`}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
 // ---- Main Dashboard ----
 export default function Dashboard() {
   const [liveStats, setLiveStats] = useState<LiveStats | null>(null);
@@ -149,7 +185,11 @@ export default function Dashboard() {
       ]);
 
       if (statsRes.ok) {
-        const data = await statsRes.json();
+        const data = await statsRes.json() as {
+          liveStats: LiveStats | null;
+          summary: Summary;
+          balanceHistory: BalancePoint[];
+        };
         setLiveStats(data.liveStats);
         setSummary(data.summary);
         setBalanceHistory(data.balanceHistory ?? []);
@@ -157,12 +197,12 @@ export default function Dashboard() {
       }
 
       if (openRes.ok) {
-        const data = await openRes.json();
+        const data = await openRes.json() as { trades: Trade[] };
         setOpenTrades(data.trades ?? []);
       }
 
       if (closedRes.ok) {
-        const data = await closedRes.json();
+        const data = await closedRes.json() as { trades: Trade[] };
         setClosedTrades(data.trades ?? []);
       }
 
@@ -182,6 +222,14 @@ export default function Dashboard() {
   const fmt = (n: number | null | undefined, decimals = 2) =>
     n !== null && n !== undefined ? n.toFixed(decimals) : "—";
 
+  const pfColor = (pf: string) => {
+    const v = parseFloat(pf);
+    if (isNaN(v)) return "text-emerald-400";
+    if (v >= 1.5) return "text-emerald-400";
+    if (v >= 1.0) return "text-yellow-400";
+    return "text-rose-400";
+  };
+
   return (
     <div className="min-h-screen bg-neutral-900 text-white font-mono">
       {/* Header */}
@@ -195,7 +243,7 @@ export default function Dashboard() {
               AutoTrader Dashboard
             </h1>
             <span className="text-neutral-500 text-xs">
-              MT5 Expert Advisor Monitor
+              MT5 Expert Advisor v2.0 — EMA + MACD + HTF Filter
             </span>
           </div>
         </div>
@@ -279,38 +327,117 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Summary Cards */}
+        {/* Performance Summary + Advanced Metrics */}
         {summary && (
-          <section>
-            <h2 className="text-neutral-400 text-xs uppercase tracking-widest mb-3">
-              Performance Summary
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <StatCard
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Summary Cards */}
+            <section className="lg:col-span-2">
+              <h2 className="text-neutral-400 text-xs uppercase tracking-widest mb-3">
+                Performance Summary
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+                <StatCard
+                  label="Total Trades"
+                  value={String(summary.totalTrades)}
+                />
+                <StatCard
+                  label="Total P&L"
+                  value={`${summary.totalProfit >= 0 ? "+" : ""}$${fmt(summary.totalProfit)}`}
+                  color={
+                    summary.totalProfit >= 0
+                      ? "text-emerald-400"
+                      : "text-rose-400"
+                  }
+                />
+                <StatCard
+                  label="Best Trade"
+                  value={`+$${fmt(summary.bestTrade)}`}
+                  color="text-emerald-400"
+                />
+                <StatCard
+                  label="Worst Trade"
+                  value={`$${fmt(summary.worstTrade)}`}
+                  color="text-rose-400"
+                />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <StatCard
+                  label="Profit Factor"
+                  value={summary.profitFactor}
+                  color={pfColor(summary.profitFactor)}
+                  highlight={parseFloat(summary.profitFactor) >= 1.5}
+                  sub="gross P / gross L"
+                />
+                <StatCard
+                  label="Max Drawdown"
+                  value={`${summary.maxDrawdown}%`}
+                  color={
+                    parseFloat(summary.maxDrawdown) < 10
+                      ? "text-emerald-400"
+                      : parseFloat(summary.maxDrawdown) < 20
+                      ? "text-yellow-400"
+                      : "text-rose-400"
+                  }
+                />
+                <StatCard
+                  label="Avg R:R"
+                  value={`1 : ${summary.avgRR}`}
+                  color={
+                    parseFloat(summary.avgRR) >= 1.5
+                      ? "text-emerald-400"
+                      : "text-yellow-400"
+                  }
+                  sub="avg win / avg loss"
+                />
+                <StatCard
+                  label="Expectancy"
+                  value={`$${summary.expectancy}`}
+                  color={
+                    parseFloat(summary.expectancy) >= 0
+                      ? "text-emerald-400"
+                      : "text-rose-400"
+                  }
+                  sub="per trade avg"
+                />
+              </div>
+            </section>
+
+            {/* Advanced Analytics Panel */}
+            <section className="bg-neutral-800 rounded-xl p-4">
+              <h2 className="text-neutral-400 text-xs uppercase tracking-widest mb-3">
+                Trade Analytics
+              </h2>
+              <MetricRow
+                label="Gross Profit"
+                value={`+$${fmt(summary.grossProfit)}`}
+                color="text-emerald-400"
+              />
+              <MetricRow
+                label="Gross Loss"
+                value={`-$${fmt(summary.grossLoss)}`}
+                color="text-rose-400"
+              />
+              <MetricRow
+                label="Avg Profit/Trade"
+                value={`${summary.avgProfit >= 0 ? "+" : ""}$${fmt(summary.avgProfit)}`}
+                color={summary.avgProfit >= 0 ? "text-emerald-400" : "text-rose-400"}
+              />
+              <MetricRow
+                label="Max Consec. Wins"
+                value={String(summary.maxConsecWins)}
+                color="text-emerald-400"
+              />
+              <MetricRow
+                label="Max Consec. Losses"
+                value={String(summary.maxConsecLosses)}
+                color={summary.maxConsecLosses >= 3 ? "text-rose-400" : "text-neutral-300"}
+              />
+              <MetricRow
                 label="Total Trades"
                 value={String(summary.totalTrades)}
               />
-              <StatCard
-                label="Total P&L"
-                value={`${summary.totalProfit >= 0 ? "+" : ""}$${fmt(summary.totalProfit)}`}
-                color={
-                  summary.totalProfit >= 0
-                    ? "text-emerald-400"
-                    : "text-rose-400"
-                }
-              />
-              <StatCard
-                label="Best Trade"
-                value={`+$${fmt(summary.bestTrade)}`}
-                color="text-emerald-400"
-              />
-              <StatCard
-                label="Worst Trade"
-                value={`$${fmt(summary.worstTrade)}`}
-                color="text-rose-400"
-              />
-            </div>
-          </section>
+            </section>
+          </div>
         )}
 
         {/* Balance / Equity Chart */}
@@ -328,11 +455,11 @@ export default function Dashboard() {
                 <XAxis
                   dataKey="recordedAt"
                   tick={{ fill: "#6b7280", fontSize: 10 }}
-                  tickFormatter={(v) => v?.slice(11, 16) ?? ""}
+                  tickFormatter={(v: string) => v?.slice(11, 16) ?? ""}
                 />
                 <YAxis
                   tick={{ fill: "#6b7280", fontSize: 10 }}
-                  tickFormatter={(v) => `$${v}`}
+                  tickFormatter={(v: number) => `$${v}`}
                   width={70}
                 />
                 <Tooltip
@@ -342,7 +469,10 @@ export default function Dashboard() {
                     borderRadius: 8,
                     fontSize: 12,
                   }}
-                  formatter={(v) => [`$${typeof v === "number" ? v.toFixed(2) : v}`, ""]}
+                  formatter={(v: unknown) => [
+                    `$${typeof v === "number" ? v.toFixed(2) : String(v ?? "")}`,
+                    "",
+                  ]}
                 />
                 <ReferenceLine y={0} stroke="#444" />
                 <Line
@@ -532,30 +662,74 @@ export default function Dashboard() {
         {/* Setup Instructions */}
         <section className="bg-neutral-800/50 border border-neutral-700 rounded-xl p-5">
           <h2 className="text-neutral-300 font-semibold mb-3 text-sm">
-            EA Setup Instructions
+            EA v2.0 Setup Instructions
           </h2>
           <ol className="space-y-2 text-neutral-400 text-xs list-decimal list-inside">
             <li>
-              Copy <code className="text-emerald-400 bg-neutral-900 px-1 rounded">mql5/AutoTrader.mq5</code> to your MT5{" "}
-              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">Experts/</code> folder
+              Copy{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                mql5/AutoTrader.mq5
+              </code>{" "}
+              to your MT5{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                Experts/
+              </code>{" "}
+              folder
             </li>
-            <li>
-              Compile in MetaEditor (F7)
-            </li>
+            <li>Compile in MetaEditor (F7)</li>
             <li>
               In MT5 → Tools → Options → Expert Advisors: enable{" "}
-              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">Allow WebRequest</code> and add{" "}
-              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">http://localhost:3000</code>
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                Allow WebRequest
+              </code>{" "}
+              and add{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                http://localhost:3000
+              </code>
             </li>
             <li>
-              Attach EA to chart. Set{" "}
-              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">DashboardURL = http://localhost:3000</code>{" "}
-              in inputs
+              Attach EA to chart. Key v2.0 inputs:{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                HTF_Period=H4
+              </code>{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                EnableMACD=true
+              </code>{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                EnableBreakeven=true
+              </code>{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                EnablePartialClose=true
+              </code>
             </li>
             <li>
-              Enable <code className="text-emerald-400 bg-neutral-900 px-1 rounded">AutoTrading</code> button in MT5 toolbar
+              Enable{" "}
+              <code className="text-emerald-400 bg-neutral-900 px-1 rounded">
+                AutoTrading
+              </code>{" "}
+              button in MT5 toolbar
             </li>
           </ol>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-neutral-500">
+            <div className="bg-neutral-900 rounded-lg p-3">
+              <p className="text-neutral-300 font-semibold mb-1">v2.0 New Features</p>
+              <ul className="space-y-0.5 list-disc list-inside">
+                <li>H4 EMA trend filter (only trade with the trend)</li>
+                <li>MACD histogram confirmation</li>
+                <li>London/NY session filter</li>
+                <li>RSI momentum zone requirement</li>
+              </ul>
+            </div>
+            <div className="bg-neutral-900 rounded-lg p-3">
+              <p className="text-neutral-300 font-semibold mb-1">v2.0 Risk Controls</p>
+              <ul className="space-y-0.5 list-disc list-inside">
+                <li>Breakeven stop at 1× ATR profit</li>
+                <li>50% partial close at 1:1 R:R</li>
+                <li>Pause after 3 consecutive losses</li>
+                <li>2% max daily loss limit</li>
+              </ul>
+            </div>
+          </div>
         </section>
       </main>
     </div>

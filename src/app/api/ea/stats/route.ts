@@ -12,7 +12,16 @@ export async function GET() {
       .orderBy(desc(eaStats.createdAt))
       .limit(1);
 
-    // Total closed trade stats
+    // All closed trades for advanced metrics
+    const closedTrades = await db
+      .select({
+        profit: trades.profit,
+      })
+      .from(trades)
+      .where(eq(trades.status, "closed"))
+      .orderBy(trades.createdAt);
+
+    // Basic aggregates
     const closedSummary = await db
       .select({
         totalTrades: sql<number>`COUNT(*)`,
@@ -22,6 +31,8 @@ export async function GET() {
         avgProfit: sql<number>`AVG(profit)`,
         bestTrade: sql<number>`MAX(profit)`,
         worstTrade: sql<number>`MIN(profit)`,
+        grossProfit: sql<number>`SUM(CASE WHEN profit > 0 THEN profit ELSE 0 END)`,
+        grossLoss: sql<number>`SUM(CASE WHEN profit < 0 THEN ABS(profit) ELSE 0 END)`,
       })
       .from(trades)
       .where(eq(trades.status, "closed"));
@@ -32,7 +43,7 @@ export async function GET() {
       .from(trades)
       .where(eq(trades.status, "open"));
 
-    // Balance history (last 50 snapshots)
+    // Balance history (last 100 snapshots)
     const balanceHistory = await db
       .select({
         balance: eaStats.balance,
@@ -41,13 +52,62 @@ export async function GET() {
       })
       .from(eaStats)
       .orderBy(desc(eaStats.createdAt))
-      .limit(50);
+      .limit(100);
 
     const summary = closedSummary[0];
+
     const winRate =
       summary.totalTrades > 0
         ? ((summary.winCount / summary.totalTrades) * 100).toFixed(1)
         : "0.0";
+
+    // Profit factor = gross profit / gross loss
+    const profitFactor =
+      summary.grossLoss > 0
+        ? (summary.grossProfit / summary.grossLoss).toFixed(2)
+        : summary.grossProfit > 0
+        ? "∞"
+        : "0.00";
+
+    // Max drawdown from equity curve (balance history)
+    const history = [...balanceHistory].reverse();
+    let maxDrawdown = 0;
+    let peak = 0;
+    for (const point of history) {
+      const bal = point.balance ?? 0;
+      if (bal > peak) peak = bal;
+      const dd = peak > 0 ? ((peak - bal) / peak) * 100 : 0;
+      if (dd > maxDrawdown) maxDrawdown = dd;
+    }
+
+    // Consecutive wins / losses from trade list
+    const profits = closedTrades.map((t) => t.profit ?? 0);
+    let maxConsecWins = 0;
+    let maxConsecLosses = 0;
+    let curConsecWins = 0;
+    let curConsecLosses = 0;
+    for (const p of profits) {
+      if (p > 0) {
+        curConsecWins++;
+        curConsecLosses = 0;
+        if (curConsecWins > maxConsecWins) maxConsecWins = curConsecWins;
+      } else if (p < 0) {
+        curConsecLosses++;
+        curConsecWins = 0;
+        if (curConsecLosses > maxConsecLosses) maxConsecLosses = curConsecLosses;
+      }
+    }
+
+    // Average risk/reward (avg win / avg loss magnitude)
+    const avgWin =
+      summary.winCount > 0 ? summary.grossProfit / summary.winCount : 0;
+    const avgLoss =
+      summary.lossCount > 0 ? summary.grossLoss / summary.lossCount : 0;
+    const avgRR = avgLoss > 0 ? (avgWin / avgLoss).toFixed(2) : "0.00";
+
+    // Expectancy per trade = (winRate * avgWin) - (lossRate * avgLoss)
+    const winRateDecimal = summary.totalTrades > 0 ? summary.winCount / summary.totalTrades : 0;
+    const expectancy = (winRateDecimal * avgWin - (1 - winRateDecimal) * avgLoss).toFixed(2);
 
     return NextResponse.json({
       liveStats: latestStats[0] ?? null,
@@ -61,8 +121,16 @@ export async function GET() {
         bestTrade: summary.bestTrade ?? 0,
         worstTrade: summary.worstTrade ?? 0,
         openPositions: openCount[0]?.count ?? 0,
+        profitFactor,
+        maxDrawdown: maxDrawdown.toFixed(2),
+        maxConsecWins,
+        maxConsecLosses,
+        avgRR,
+        expectancy,
+        grossProfit: summary.grossProfit ?? 0,
+        grossLoss: summary.grossLoss ?? 0,
       },
-      balanceHistory: balanceHistory.reverse(),
+      balanceHistory: history,
     });
   } catch (err) {
     console.error("Stats fetch error:", err);
