@@ -19,6 +19,10 @@ MT5 Expert Advisor (MQL5) with a Next.js monitoring dashboard. The EA auto-trade
 - [x] API routes: `POST /api/ea/event`, `GET /api/ea/trades`, `GET /api/ea/stats`
 - [x] Dashboard UI (`src/components/Dashboard.tsx`) — live stats, balance/equity chart (Recharts), open positions table, trade history table, setup instructions
 - [x] recharts installed for charting
+- [x] **v2.0 AutoTrader EA** — H4 trend filter, MACD confirmation, session filter, tighter RSI zones
+- [x] **v2.0 Risk Management** — breakeven stop, 50% partial close at 1:1, consecutive loss pause (3 losses), 2% daily loss limit, max 2 positions
+- [x] **v2.0 Dashboard** — Profit Factor, Max Drawdown, Avg R:R, Expectancy, Trade Analytics panel, Gross P/L, Consec wins/losses
+- [x] Stats API updated with all advanced metrics
 
 ## Current Structure
 
@@ -36,24 +40,28 @@ MT5 Expert Advisor (MQL5) with a Next.js monitoring dashboard. The EA auto-trade
 | `src/db/index.ts` | DB client | ✅ Ready |
 | `.kilocode/` | AI context & recipes | ✅ Ready |
 
-## EA Strategy Details
+## EA Strategy Details (v2.0)
 
-- **Entry**: EMA(9) crosses EMA(21) with RSI filter (not overbought/oversold)
+- **Entry**: EMA(9) crosses EMA(21) + MACD histogram crossover + H4 EMA(50) trend filter + RSI momentum zone
+- **Session filter**: London (07-16) and New York (13-21) only
 - **SL/TP**: ATR-based (1.5× ATR for SL, 3.0× ATR for TP)
 - **Lot sizing**: Risk % of balance per trade (default 1%)
-- **Trailing stop**: ATR-based trailing on every tick (new bar)
-- **Daily loss limit**: Stops trading if daily drawdown exceeds configured %
-- **Trading hours**: Configurable start/end hour
-- **Max positions**: Configurable simultaneous position limit
+- **Breakeven stop**: SL moved to entry +2pts when profit reaches 1× ATR
+- **Partial close**: 50% of position closed at 1:1 R:R, remainder runs to TP
+- **Trailing stop**: ATR-based trailing, only activates after breakeven is set
+- **Daily loss limit**: 2% (tightened from 3%)
+- **Consecutive loss pause**: Halts after 3 consecutive losses, resets on new day
+- **Max positions**: 2 simultaneous (reduced from 3)
 - **HTTP bridge**: WebRequest to `POST /api/ea/event` on every trade event and stats tick
 
 ## Current Focus
 
-EA + Dashboard are fully implemented. User needs to:
+EA v2.0 + Dashboard fully implemented. User needs to:
 1. Copy `mql5/AutoTrader.mq5` to MT5 `Experts/` folder
 2. Compile in MetaEditor
 3. Enable WebRequest in MT5 for `http://localhost:3000`
-4. Attach EA to chart with AutoTrading enabled
+4. Attach EA to chart, enable key inputs: `HTF_Period=H4`, `EnableMACD=true`, `EnableBreakeven=true`, `EnablePartialClose=true`
+5. Enable `AutoTrading` in MT5 toolbar
 
 ## Quick Start Guide
 
@@ -109,3 +117,4 @@ export async function GET() {
 |------|---------|
 | Initial | Template created with base setup |
 | 2026-03-17 | AutoTrader EA + MT5 dashboard implemented (MQL5 EA, SQLite DB, API routes, Recharts dashboard) |
+| 2026-03-17 | v2.0 profitability overhaul: H4 trend filter, MACD, session filter, breakeven, partial close, consec loss pause, advanced analytics |
