@@ -1,10 +1,10 @@
-# Active Context: Next.js Starter Template
+# Active Context: AutoTrader MT5 Dashboard
 
 ## Current State
 
-**Template Status**: ✅ Ready for development
+**Project Status**: ✅ AutoTrader EA + Dashboard implemented
 
-The template is a clean Next.js 16 starter with TypeScript and Tailwind CSS 4. It's ready for AI-assisted expansion to build any type of application.
+MT5 Expert Advisor (MQL5) with a Next.js monitoring dashboard. The EA auto-trades using EMA crossover + RSI filter strategy and sends live trade events to the web dashboard via HTTP.
 
 ## Recently Completed
 
@@ -14,23 +14,46 @@ The template is a clean Next.js 16 starter with TypeScript and Tailwind CSS 4. I
 - [x] ESLint configuration
 - [x] Memory bank documentation
 - [x] Recipe system for common features
+- [x] MQL5 Expert Advisor (`mql5/AutoTrader.mq5`) — EMA crossover + RSI + ATR SL/TP + trailing stop + daily loss limit + HTTP bridge
+- [x] SQLite database via Drizzle ORM — `trades`, `eaEvents`, `eaStats` tables
+- [x] API routes: `POST /api/ea/event`, `GET /api/ea/trades`, `GET /api/ea/stats`
+- [x] Dashboard UI (`src/components/Dashboard.tsx`) — live stats, balance/equity chart (Recharts), open positions table, trade history table, setup instructions
+- [x] recharts installed for charting
 
 ## Current Structure
 
 | File/Directory | Purpose | Status |
 |----------------|---------|--------|
-| `src/app/page.tsx` | Home page | ✅ Ready |
+| `mql5/AutoTrader.mq5` | MT5 Expert Advisor (MQL5) | ✅ Ready |
+| `src/app/page.tsx` | Dashboard home page | ✅ Ready |
 | `src/app/layout.tsx` | Root layout | ✅ Ready |
 | `src/app/globals.css` | Global styles | ✅ Ready |
+| `src/components/Dashboard.tsx` | Main dashboard UI | ✅ Ready |
+| `src/app/api/ea/event/route.ts` | EA event receiver | ✅ Ready |
+| `src/app/api/ea/trades/route.ts` | Trade list API | ✅ Ready |
+| `src/app/api/ea/stats/route.ts` | Stats & summary API | ✅ Ready |
+| `src/db/schema.ts` | DB schema (trades, events, stats) | ✅ Ready |
+| `src/db/index.ts` | DB client | ✅ Ready |
 | `.kilocode/` | AI context & recipes | ✅ Ready |
+
+## EA Strategy Details
+
+- **Entry**: EMA(9) crosses EMA(21) with RSI filter (not overbought/oversold)
+- **SL/TP**: ATR-based (1.5× ATR for SL, 3.0× ATR for TP)
+- **Lot sizing**: Risk % of balance per trade (default 1%)
+- **Trailing stop**: ATR-based trailing on every tick (new bar)
+- **Daily loss limit**: Stops trading if daily drawdown exceeds configured %
+- **Trading hours**: Configurable start/end hour
+- **Max positions**: Configurable simultaneous position limit
+- **HTTP bridge**: WebRequest to `POST /api/ea/event` on every trade event and stats tick
 
 ## Current Focus
 
-The template is ready. Next steps depend on user requirements:
-
-1. What type of application to build
-2. What features are needed
-3. Design/branding preferences
+EA + Dashboard are fully implemented. User needs to:
+1. Copy `mql5/AutoTrader.mq5` to MT5 `Experts/` folder
+2. Compile in MetaEditor
+3. Enable WebRequest in MT5 for `http://localhost:3000`
+4. Attach EA to chart with AutoTrading enabled
 
 ## Quick Start Guide
 
@@ -85,3 +108,4 @@ export async function GET() {
 | Date | Changes |
 |------|---------|
 | Initial | Template created with base setup |
+| 2026-03-17 | AutoTrader EA + MT5 dashboard implemented (MQL5 EA, SQLite DB, API routes, Recharts dashboard) |
